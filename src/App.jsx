@@ -1,4 +1,10 @@
 import { useState, useEffect } from "react";
+import { createClient } from "@supabase/supabase-js";
+
+const supabase = createClient(
+  import.meta.env.VITE_SUPABASE_URL,
+  import.meta.env.VITE_SUPABASE_ANON_KEY
+);
 import { BarChart, Bar, XAxis, YAxis, Tooltip, PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 
 // ─── 密码：混淆存储，不以明文出现在界面 ───────────────────────────────────
@@ -132,17 +138,25 @@ export default function App() {
   const [expanded, setExpanded]   = useState(null);
 
   const loadSubs = async () => {
-    try { const r = await window.storage.get('ai_survey_v2'); if (r?.value) setSubs(JSON.parse(r.value)); } catch { setSubs([]); }
+    try {
+      const { data, error } = await supabase
+        .from('survey_responses')
+        .select('data')
+        .order('id', { ascending: true });
+      if (error) throw error;
+      setSubs(data.map(row => row.data));
+    } catch { setSubs([]); }
   };
   useEffect(() => { if (adminAuth) loadSubs(); }, [adminAuth]);
 
   const save = async () => {
     setSaving(true);
     try {
-      let list = [];
-      try { const r = await window.storage.get('ai_survey_v2'); if (r?.value) list = JSON.parse(r.value); } catch {}
-      list.push({ ...answers, id: Date.now(), at: new Date().toLocaleString('zh-CN') });
-      await window.storage.set('ai_survey_v2', JSON.stringify(list));
+      const entry = { ...answers, id: Date.now(), at: new Date().toLocaleString('zh-CN') };
+      const { error } = await supabase
+        .from('survey_responses')
+        .insert({ data: entry });
+      if (error) throw error;
       setSubmitted(true);
     } catch { alert('提交失败，请重试'); }
     setSaving(false);
